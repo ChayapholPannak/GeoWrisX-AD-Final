@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#f4f7f6" />
+  <title>ออฟไลน์อยู่ · GeoWrisX AD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f6f8f9; --card:#fff; --ink:#0f172a; --muted:#5b6776; --line:#e2e8ee; --accent:#0f766e; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#0a0c0d; --card:#141619; --ink:#e8edf1; --muted:#9aa6b2; --line:#262b31; --accent:#74cddd; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: var(--bg); color: var(--ink); padding: 24px;
+      font-family: "Anuphan", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.7;
+    }
+    .card { max-width: 460px; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 32px 28px; text-align: center; }
+    .badge {
+      display: inline-grid; place-items: center; width: 56px; height: 56px; margin-bottom: 10px;
+      border-radius: 18px; background: linear-gradient(135deg, #1f5fd0, #127a48); color: #fff;
+      font-size: 24px; font-weight: 700;
+    }
+    h1 { font-size: 20px; margin: 6px 0 6px; }
+    p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+    a { display: inline-block; padding: 11px 22px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+    @media (prefers-color-scheme: dark) { a { color: #06181c; } }
+    .hint { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge" aria-hidden="true">G</div>
+    <h1>ตอนนี้ออฟไลน์อยู่</h1>
+    <p>หน้านี้ถูกเก็บไว้ในเครื่องแล้ว แต่ต้องต่ออินเทอร์เน็ตเพื่อโหลดข้อมูลผู้ป่วยและแจ้งเตือนล่าสุด</p>
+    <a href="/">ลองเชื่อมต่ออีกครั้ง</a>
+    <p class="hint">แอปที่ติดตั้งไว้จะเปิดหน้านี้ให้อัตโนมัติเมื่อสัญญาณขาด</p>
+  </main>
+</body>
+</html>

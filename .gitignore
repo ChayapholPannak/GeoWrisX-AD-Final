@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+.neon
+_worker.bundle
+.taste-skill/gate*
+.taste-skill/build.done.json
+.migration/
