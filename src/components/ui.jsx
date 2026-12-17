@@ -295,12 +295,14 @@ export function StatusIndicator({ status }) {
 export function Sheet({ open, title, subtitle, onClose, children, footer, wide = false }) {
   const panelRef = useRef(null);
   const restoreRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
     restoreRef.current = typeof document !== 'undefined' ? document.activeElement : null;
     function onKey(e) {
-      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key === 'Escape') { onCloseRef.current?.(); return; }
       if (e.key !== 'Tab' || !panelRef.current) return;
       const focusable = panelRef.current.querySelectorAll(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -317,14 +319,16 @@ export function Sheet({ open, title, subtitle, onClose, children, footer, wide =
     document.addEventListener('keydown', onKey);
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    panelRef.current?.focus();
+    if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
+      panelRef.current.focus();
+    }
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = previous;
       const back = restoreRef.current;
       if (back && typeof back.focus === 'function' && document.contains(back)) back.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -378,16 +382,20 @@ export function ConfirmDialog({
   onCancel,
 }) {
   const cancelRef = useRef(null);
+  const onCancelRef = useRef(onCancel);
+  const loadingRef = useRef(loading);
+  onCancelRef.current = onCancel;
+  loadingRef.current = loading;
 
   useEffect(() => {
     if (!open) return undefined;
     cancelRef.current?.focus();
     const onKey = (e) => {
-      if (e.key === 'Escape' && !loading) onCancel();
+      if (e.key === 'Escape' && !loadingRef.current) onCancelRef.current?.();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, loading, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
