@@ -1,4 +1,4 @@
-name = "geowrisx-ad-v2"
+name = "geowrisx-ad-final"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "dist"
@@ -10,8 +10,8 @@ pages_build_output_dir = "dist"
 # .dev.vars overrides these values locally (localhost origins / real sender).
 [vars]
 RESEND_FROM = "onboarding@resend.dev"
-ALLOWED_ORIGINS = "https://geowrisx-ad-v2.pages.dev"
-CLERK_AUTHORIZED_PARTIES = "https://geowrisx-ad-v2.pages.dev"
+ALLOWED_ORIGINS = "https://geowrisx-ad-final.pages.dev"
+CLERK_AUTHORIZED_PARTIES = "https://geowrisx-ad-final.pages.dev"
 # Daily cron (workers/med-cron) deletes GPS points older than this many days.
 GPS_RETENTION_DAYS = "30"
 
