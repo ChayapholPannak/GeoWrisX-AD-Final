@@ -77,14 +77,28 @@ export default function AuthScreen() {
             ใช้อีเมลและรหัสผ่านของคุณเพื่อเข้าใช้งาน
           </p>
 
-          <div className="mt-7 flex justify-center">
+          <div className="mt-6">
             <SignIn
               routing="hash"
               appearance={{
                 variables: {
                   colorPrimary: '#0f6a6e',
+                  colorBackground: '#ffffff',
+                  colorText: '#0f2428',
+                  colorTextSecondary: '#4b6267',
                   borderRadius: '12px',
                   fontFamily: "'Anuphan', 'IBM Plex Sans Thai', ui-sans-serif, system-ui, sans-serif",
+                },
+                elements: {
+                  rootBox: 'w-full',
+                  cardBox: 'w-full shadow-none border border-[var(--border)] rounded-2xl',
+                  card: 'shadow-none rounded-2xl',
+                  headerTitle: 'hidden',
+                  headerSubtitle: 'hidden',
+                  formButtonPrimary: 'shadow-none min-h-12 text-[15px] font-semibold',
+                  socialButtonsBlockButton: 'min-h-12 border-[var(--border)] shadow-none',
+                  formFieldInput: 'min-h-12 text-base border-[var(--control)]',
+                  footer: 'bg-[var(--bg-subtle)]',
                 },
               }}
             />

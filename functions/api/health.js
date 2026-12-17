@@ -38,7 +38,7 @@ export const onRequestGet = route(async ({ env }) => {
   return new Response(
     JSON.stringify({
       ok,
-      service: 'geowrisx-ad-v2',
+      service: 'geowrisx-ad-final',
       time: new Date().toISOString(),
       checks,
       ...(emailWarning ? { emailWarning } : {}),
