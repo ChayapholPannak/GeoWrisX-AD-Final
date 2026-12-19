@@ -47,6 +47,23 @@ export function statusLabel(status) {
   return 'ยังไม่ทราบสถานะ';
 }
 
+/** Thai relative time, e.g. "2 นาทีที่แล้ว" — falls back to a short date. */
+export function timeAgo(value) {
+  if (!value) return 'ยังไม่เคยเชื่อมต่อ';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const diffSec = Math.round((date.getTime() - Date.now()) / 1000);
+  const abs = Math.abs(diffSec);
+  if (abs < 45) return 'เมื่อสักครู่';
+  try {
+    const rtf = new Intl.RelativeTimeFormat('th', { numeric: 'auto' });
+    if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
+    if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
+    if (abs < 86400 * 7) return rtf.format(Math.round(diffSec / 86400), 'day');
+  } catch { /* fall through */ }
+  return formatShortDate(value);
+}
+
 export function deviceTypeLabel(type) {
   if (type === 'wristband') return 'สายรัดข้อมือ';
   if (type === 'pillbox') return 'กล่องยาอัจฉริยะ';

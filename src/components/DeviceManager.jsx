@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Battery, Check, Copy, Cpu, KeyRound, Pill, Plus, RotateCcw, Trash2, Watch,
+  Battery, Check, Copy, Cpu, KeyRound, Pill, Plus, RotateCcw, Save, Settings,
+  Trash2, Watch,
 } from 'lucide-react';
 import { Badge, Button, Card, Field, Segmented, inputClass } from './ui.jsx';
 
@@ -34,10 +35,12 @@ function when(value) {
 /**
  * Device registry inside Settings: register a device, copy its one-time
  * credentials into the firmware, rotate the secret or archive the device.
+ * Device-specific actions (rename, notes, rotate, archive) live in a separate
+ * settings panel opened from each device's "ตั้งค่าอุปกรณ์" button.
  * Talks to /api/devices (Clerk session) and asks the dashboard to reload.
  */
 export default function DeviceManager({
-  patients, devices, authedRequest, onChanged, initialPatientId = '',
+  patients, devices, authedRequest, onChanged, initialPatientId = '', focusDevice = null,
 }) {
   const activePatients = useMemo(() => patients.filter((p) => !p.is_archived), [patients]);
   const [patientId, setPatientId] = useState(initialPatientId || activePatients[0]?.id || '');
@@ -49,6 +52,11 @@ export default function DeviceManager({
   const [credentials, setCredentials] = useState(null);
   const [copied, setCopied] = useState('');
   const [confirm, setConfirm] = useState(null); // { id, kind: 'rotate' | 'archive' }
+  const [settingsId, setSettingsId] = useState('');
+  const [deviceDraft, setDeviceDraft] = useState({ device_name: '', notes: '' });
+  const [savingDetails, setSavingDetails] = useState(false);
+  const rowRefs = useRef(new Map());
+  const handledFocusRef = useRef(null);
 
   useEffect(() => {
     if (initialPatientId) setPatientId(initialPatientId);
@@ -58,6 +66,37 @@ export default function DeviceManager({
     if (patientId && activePatients.some((p) => p.id === patientId)) return;
     setPatientId(activePatients[0]?.id || '');
   }, [activePatients, patientId]);
+
+  // Deep link from a dashboard device card: jump to the right patient and
+  // open that device's settings panel once (not again after every reload).
+  useEffect(() => {
+    if (!focusDevice) return;
+    const key = focusDevice.nonce || `${focusDevice.patientId || ''}:${focusDevice.deviceId || ''}`;
+    if (handledFocusRef.current === key) return;
+    const target = focusDevice.deviceId
+      ? devices.find((d) => d.id === focusDevice.deviceId)
+      : null;
+    if (focusDevice.deviceId && !target) return;
+    handledFocusRef.current = key;
+    if (target) {
+      setPatientId(target.patient_id);
+      setSettingsId(target.id);
+      setDeviceDraft({ device_name: target.device_name || '', notes: target.notes || '' });
+      setConfirm(null);
+      setError('');
+      setMessage('');
+    } else if (focusDevice.patientId) {
+      setPatientId(focusDevice.patientId);
+    }
+  }, [focusDevice, devices]);
+
+  useEffect(() => {
+    if (!settingsId) return undefined;
+    const timer = window.setTimeout(() => {
+      rowRefs.current.get(settingsId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [settingsId, patientId]);
 
   const patientDevices = useMemo(
     () => devices.filter((d) => d.patient_id === patientId),
@@ -107,6 +146,42 @@ export default function DeviceManager({
     }
   }
 
+  function toggleSettings(device) {
+    setError('');
+    setMessage('');
+    setConfirm(null);
+    if (settingsId === device.id) {
+      setSettingsId('');
+      return;
+    }
+    setSettingsId(device.id);
+    setDeviceDraft({ device_name: device.device_name || '', notes: device.notes || '' });
+  }
+
+  async function saveDetails(device) {
+    const name = deviceDraft.device_name.trim();
+    if (!name) { setError('ตั้งชื่ออุปกรณ์ก่อน'); return; }
+    setError('');
+    setMessage('');
+    setSavingDetails(true);
+    try {
+      const result = await authedRequest('devices', {
+        method: 'PATCH',
+        body: {
+          device_id: device.id,
+          device_name: name,
+          notes: deviceDraft.notes.trim(),
+        },
+      });
+      setMessage(`บันทึกการตั้งค่าของ “${result.device?.device_name || name}” แล้ว`);
+      await onChanged?.();
+    } catch (err) {
+      setError(err.message || 'บันทึกการตั้งค่าอุปกรณ์ไม่สำเร็จ');
+    } finally {
+      setSavingDetails(false);
+    }
+  }
+
   async function patchDevice(device, patch, kind) {
     setError('');
     setMessage('');
@@ -124,8 +199,10 @@ export default function DeviceManager({
         });
       }
       if (kind === 'rotate') setMessage(`สร้างรหัสใหม่ให้ “${device.device_name}” แล้ว`);
-      else if (kind === 'archive') setMessage(`เก็บ “${device.device_name}” เข้าคลังแล้ว`);
-      else setMessage(`กู้คืน “${device.device_name}” แล้ว`);
+      else if (kind === 'archive') {
+        setMessage(`เก็บ “${device.device_name}” เข้าคลังแล้ว`);
+        setSettingsId('');
+      } else setMessage(`กู้คืน “${device.device_name}” แล้ว`);
       setConfirm(null);
       await onChanged?.();
     } catch (err) {
@@ -141,6 +218,7 @@ export default function DeviceManager({
     const online = device.status === 'online';
     const confirming = confirm && confirm.id === device.id;
     const working = busy.startsWith(`${device.id}:`);
+    const panelOpen = settingsId === device.id;
 
     if (device.is_archived) {
       return (
@@ -171,7 +249,14 @@ export default function DeviceManager({
     }
 
     return (
-      <li key={device.id} className="device-mgr-row">
+      <li
+        key={device.id}
+        ref={(el) => {
+          if (el) rowRefs.current.set(device.id, el);
+          else rowRefs.current.delete(device.id);
+        }}
+        className={`device-mgr-row${panelOpen ? ' is-focused' : ''}`}
+      >
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Icon size={16} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />
@@ -209,53 +294,114 @@ export default function DeviceManager({
               </span>
             )}
           </div>
+          {device.notes && !panelOpen && (
+            <div className="mt-1.5 text-[13px] text-[var(--muted)]">บันทึก: {device.notes}</div>
+          )}
         </div>
 
-        {confirming ? (
-          <div className="device-confirm" role="group" aria-label="ยืนยันการทำรายการ">
-            <p>
-              {confirm.kind === 'rotate'
-                ? 'สร้างรหัสลับใหม่จะทำให้รหัสเดิมใช้ไม่ได้ทันที ต้องอัปเดตเฟิร์มแวร์ด้วยรหัสใหม่'
-                : 'เก็บอุปกรณ์เข้าคลังจะหยุดรับข้อมูลจากอุปกรณ์นี้ และใช้รหัสเชื่อมต่อไม่ได้จนกว่าจะกู้คืน'}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => patchDevice(
-                  device,
-                  confirm.kind === 'rotate' ? { rotate_secret: true } : { is_archived: true },
-                  confirm.kind,
-                )}
-                disabled={working}
-                className="btn-warn"
-              >
-                {confirm.kind === 'rotate' ? <KeyRound size={15} aria-hidden="true" /> : <Trash2 size={15} aria-hidden="true" />}
-                {confirm.kind === 'rotate' ? 'ยืนยันสร้างรหัสใหม่' : 'ยืนยันเก็บเข้าคลัง'}
-              </button>
-              <Button variant="ghost" size="md" onClick={() => setConfirm(null)}>
-                ยกเลิก
+        {/* Separate settings button — status stays read-only until pressed */}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            variant={panelOpen ? 'tonal' : 'secondary'}
+            size="md"
+            onClick={() => toggleSettings(device)}
+            aria-expanded={panelOpen}
+            aria-controls={`device-settings-${device.id}`}
+          >
+            <Settings size={15} aria-hidden="true" />
+            {panelOpen ? 'ปิดการตั้งค่า' : 'ตั้งค่าอุปกรณ์'}
+          </Button>
+        </div>
+
+        {panelOpen && (
+          <div id={`device-settings-${device.id}`} className="device-settings-panel">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                saveDetails(device);
+              }}
+            >
+              <div className="grid gap-3 md:grid-cols-2">
+                <Field label="ชื่ออุปกรณ์">
+                  <input
+                    value={deviceDraft.device_name}
+                    onChange={(event) => setDeviceDraft((prev) => ({ ...prev, device_name: event.target.value }))}
+                    maxLength={120}
+                    required
+                    placeholder="เช่น สายรัดข้อมือซ้าย"
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="บันทึกช่วยจำ (ไม่บังคับ)" hint="เช่น ใส่ข้อมือซ้าย / เก็บในห้องนอน">
+                  <input
+                    value={deviceDraft.notes}
+                    onChange={(event) => setDeviceDraft((prev) => ({ ...prev, notes: event.target.value }))}
+                    maxLength={300}
+                    placeholder="รายละเอียดเพิ่มเติมเกี่ยวกับอุปกรณ์นี้"
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+              <Button type="submit" variant="primary" size="md" className="mt-3" loading={savingDetails}>
+                {!savingDetails && <Save size={15} aria-hidden="true" />}
+                บันทึกชื่อและบันทึก
               </Button>
+            </form>
+
+            <div className="mt-4 border-t border-[var(--rule)] pt-3.5">
+              <div className="text-sm font-bold text-[var(--text)]">รหัสเชื่อมต่อและสถานะอุปกรณ์</div>
+              <p className="mt-1 text-[13px] leading-5 text-[var(--muted)]">
+                สร้างรหัสใหม่จะทำให้รหัสลับเดิมใช้ไม่ได้ทันที ต้องอัปเดตเฟิร์มแวร์ด้วยรหัสใหม่
+                ส่วนการเก็บเข้าคลังจะหยุดรับข้อมูลจากอุปกรณ์นี้จนกว่าจะกู้คืน
+              </p>
+              {confirming ? (
+                <div className="device-confirm" role="group" aria-label="ยืนยันการทำรายการ">
+                  <p>
+                    {confirm.kind === 'rotate'
+                      ? 'ยืนยันสร้างรหัสลับใหม่? รหัสเดิมจะใช้ไม่ได้ทันที'
+                      : 'ยืนยันเก็บอุปกรณ์นี้เข้าคลัง? ระบบจะหยุดรับข้อมูลจนกว่าจะกู้คืน'}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => patchDevice(
+                        device,
+                        confirm.kind === 'rotate' ? { rotate_secret: true } : { is_archived: true },
+                        confirm.kind,
+                      )}
+                      disabled={working}
+                      className="btn-warn"
+                    >
+                      {confirm.kind === 'rotate' ? <KeyRound size={15} aria-hidden="true" /> : <Trash2 size={15} aria-hidden="true" />}
+                      {confirm.kind === 'rotate' ? 'ยืนยันสร้างรหัสใหม่' : 'ยืนยันเก็บเข้าคลัง'}
+                    </button>
+                    <Button variant="ghost" size="md" onClick={() => setConfirm(null)}>
+                      ยกเลิก
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setConfirm({ id: device.id, kind: 'rotate' })}
+                    disabled={working}
+                  >
+                    {device.device_key ? <RotateCcw size={15} aria-hidden="true" /> : <KeyRound size={15} aria-hidden="true" />}
+                    {device.device_key ? 'สร้างรหัสใหม่' : 'สร้างรหัสเชื่อมต่อ'}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    onClick={() => setConfirm({ id: device.id, kind: 'archive' })}
+                    disabled={working}
+                  >
+                    <Trash2 size={15} aria-hidden="true" /> เก็บเข้าคลัง
+                  </Button>
+                </div>
+              )}
             </div>
-          </div>
-        ) : (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setConfirm({ id: device.id, kind: 'rotate' })}
-              disabled={working}
-            >
-              {device.device_key ? <RotateCcw size={15} aria-hidden="true" /> : <KeyRound size={15} aria-hidden="true" />}
-              {device.device_key ? 'สร้างรหัสใหม่' : 'สร้างรหัสเชื่อมต่อ'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={() => setConfirm({ id: device.id, kind: 'archive' })}
-              disabled={working}
-            >
-              <Trash2 size={15} aria-hidden="true" /> เก็บเข้าคลัง
-            </Button>
           </div>
         )}
       </li>

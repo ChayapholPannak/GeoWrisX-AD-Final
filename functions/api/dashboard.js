@@ -45,9 +45,20 @@ export const onRequestGet = route(async ({ request, env }) => {
       env,
       `select d.id, d.patient_id, d.device_type, d.device_name, d.status,
               d.battery_percent, d.last_seen_at, d.created_at,
-              d.device_key, d.firmware_version, d.is_archived
+              d.device_key, d.firmware_version, d.is_archived,
+              d.notes, d.paired_at,
+              gps.lat as last_lat, gps.lng as last_lng,
+              gps.acc_m as gps_acc_m, gps.speed_kmh as gps_speed_kmh,
+              gps.recorded_at as gps_at
          from public.devices d
          join public.caregiver_links cl on cl.patient_id = d.patient_id and cl.user_id = $1
+         left join lateral (
+           select p.lat, p.lng, p.acc_m, p.speed_kmh, p.recorded_at
+             from public.gps_points p
+            where p.patient_id = d.patient_id and p.device_id = d.id
+            order by p.recorded_at desc
+            limit 1
+         ) gps on d.device_type = 'wristband'
         order by d.created_at desc
         limit 200`,
       [userId],

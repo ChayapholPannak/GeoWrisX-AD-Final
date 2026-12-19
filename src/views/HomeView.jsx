@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertTriangle, Battery, BellRing, CalendarCheck, CheckCircle2, ChevronRight,
-  ClipboardList, Clock3, KeyRound, LockKeyhole, MapPinned, Moon, Pill, Plus, RefreshCw,
-  ShieldCheck, Sun, UserPlus, Users, Watch, X,
+  AlertTriangle, CalendarCheck, CheckCircle2, ChevronRight,
+  ClipboardList, Clock3, LockKeyhole, MapPinned, Moon, Pill, Plus, RefreshCw,
+  Settings, ShieldCheck, Sun, UserPlus, Users, Watch, X,
 } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, SkeletonBlock, StatusIndicator } from '../components/ui.jsx';
+import { Badge, Button, Card, EmptyState, SkeletonBlock } from '../components/ui.jsx';
 import { InstallAppCard } from '../components/InstallApp.jsx';
-import { deviceTypeLabel, formatDate, formatShortDate, greetingLabel } from '../lib/format.js';
+import DeviceStatusCard from '../components/DeviceStatusCard.jsx';
+import { formatDate, formatShortDate, greetingLabel } from '../lib/format.js';
 
 function ambienceWindowLength(profile) {
   return profile.start_min < profile.end_min
@@ -166,6 +167,7 @@ export default function HomeView({
   onAcceptInvite,
   onDismissUrlInvite,
   onDismissPendingInvite,
+  onOpenDeviceSettings,
 }) {
   const patientNames = new Map(activePatients.map((p) => [p.id, p.display_name]));
   const pendingApprovalList = approvals.filter((item) => item.status === 'pending');
@@ -389,6 +391,68 @@ export default function HomeView({
         </div>
       )}
 
+      {/* Device status — visible at a glance on the dashboard */}
+      {focusPatient && (
+        <section aria-labelledby="dash-devices-title" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="dash-devices-title" className="text-lg font-bold text-[var(--text)]">
+                อุปกรณ์ตอนนี้
+              </h2>
+              {!loading && (
+                <Badge tone={onlineFocusDevices > 0 ? 'green' : 'slate'}>
+                  ออนไลน์ {onlineFocusDevices}/{focusDevices.length}
+                </Badge>
+              )}
+              {!loading && focusDevices.length > 0 && (
+                <span className="text-sm text-[var(--muted)]">ของ {focusPatient.display_name}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenDeviceSettings?.(focusPatient.id)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--bg-active)]"
+            >
+              <Settings size={15} aria-hidden="true" /> จัดการอุปกรณ์ทั้งหมด
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SkeletonBlock className="h-64 rounded-2xl" />
+              <SkeletonBlock className="h-64 rounded-2xl" />
+            </div>
+          ) : focusDevices.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={Watch}
+                title={`ยังไม่มีอุปกรณ์ของ ${focusPatient.display_name}`}
+                text="เพิ่มสายรัดข้อมือหรือกล่องยา แล้วนำรหัสเชื่อมต่อไปตั้งค่าในเฟิร์มแวร์ เพื่อให้ค่าแบตเตอรี่และพิกัดมาแสดงที่นี่"
+                action={(
+                  <Button variant="primary" onClick={() => onOpenDeviceSettings?.(focusPatient.id)}>
+                    <Plus size={16} aria-hidden="true" /> เพิ่มอุปกรณ์
+                  </Button>
+                )}
+              />
+            </Card>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {focusDevices.map((device) => (
+                <DeviceStatusCard
+                  key={device.id}
+                  device={device}
+                  onOpenMap={(item) => {
+                    onSelectPatient(item.patient_id);
+                    onGoto('track');
+                  }}
+                  onOpenSettings={(item) => onOpenDeviceSettings?.(item.patient_id, item.id)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Desktop 2-column workspace / Mobile single-column feed */}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="min-w-0 space-y-5">
@@ -520,12 +584,12 @@ export default function HomeView({
             </div>
           </Card>
 
-          {/* Focused Patient & Device Overview (Concise, no cluttered inline forms) */}
+          {/* Focused Patient Overview */}
           <Card aria-label="ผู้ป่วยที่กำลังดูแล">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <h2 className="text-lg font-bold text-[var(--text)]">
-                  ผู้ป่วยและอุปกรณ์
+                  ผู้ป่วยที่กำลังดูแล
                 </h2>
                 {activePatients.length > 0 && <Badge tone="slate">{activePatients.length} คน</Badge>}
               </div>
@@ -554,7 +618,7 @@ export default function HomeView({
                 />
               </div>
             ) : (
-              <div className="mt-4 space-y-4">
+              <div className="mt-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--rule)] bg-[var(--bg-subtle)]/50 p-3.5">
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-lg font-bold text-[var(--on-accent)]" aria-hidden="true">
@@ -572,56 +636,15 @@ export default function HomeView({
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => {
-                        onSelectPatient(focusPatient.id);
-                        onGoto('settings');
-                      }}
+                      onClick={() => onOpenDeviceSettings?.(focusPatient.id)}
                     >
-                      <KeyRound size={15} aria-hidden="true" /> อุปกรณ์
+                      <Settings size={15} aria-hidden="true" /> ตั้งค่าอุปกรณ์
                     </Button>
                     <Button variant="tonal" size="sm" onClick={() => onGoto('patients')}>
                       ดูโปรไฟล์
                     </Button>
                   </div>
                 </div>
-
-                {focusDevices.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
-                    ยังไม่มีกำไลหรือกล่องยาผูกกับผู้ป่วยรายนี้
-                  </div>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {focusDevices.map((device) => (
-                      <div
-                        key={device.id}
-                        className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate text-[15px] font-bold text-[var(--text)]">{device.device_name}</div>
-                            <div className="text-xs text-[var(--muted)]">{deviceTypeLabel(device.device_type)}</div>
-                          </div>
-                          <StatusIndicator status={device.status} />
-                        </div>
-                        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-                          <span className="inline-flex items-center gap-1">
-                            <Battery size={14} aria-hidden="true" />
-                            {device.battery_percent == null ? 'ไม่มีข้อมูลแบต' : `แบต ${device.battery_percent}%`}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock3 size={13} aria-hidden="true" />
-                            {device.last_seen_at ? formatShortDate(device.last_seen_at) : 'ยังไม่เคยเชื่อมต่อ'}
-                          </span>
-                        </div>
-                        {!device.device_key && (
-                          <div className="mt-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--warning)]">
-                            ยังไม่มีรหัสเชื่อมต่อ — สร้างได้ที่หน้าตั้งค่า › อุปกรณ์และรหัสเชื่อมต่อ
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
           </Card>

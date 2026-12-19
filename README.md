@@ -233,9 +233,11 @@ Cloudflare → Custom domain ในหน้า Pages dashboard → อัปเ
 ```powershell
 npm install
 
-# 1) ตัวแปรฝั่งเบราว์เซอร์
+# 1) ตัวแปรฝั่งเบราว์เซอร์ (Vite อ่านทั้ง .env และ .env.local — ทั้งคู่ถูก gitignore)
 Copy-Item .env.example .env
 # แก้ VITE_CLERK_PUBLISHABLE_KEY
+# หมายเหตุ: เครื่องนี้มี .env.local (คัดลอกจาก V2) อยู่แล้ว ถ้าหายไปตอน build/deploy
+# หน้า production จะขึ้น "ตั้งค่า GeoWrisX AD Final" — ต้องมีไฟล์นี้ก่อน npm run build/deploy
 
 # 2) ตัวแปรฝั่งเซิร์ฟเวอร์
 Copy-Item .dev.vars.example .dev.vars

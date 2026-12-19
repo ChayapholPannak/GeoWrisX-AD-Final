@@ -108,6 +108,7 @@ function Dashboard() {
 
   const [view, setView] = useState('dashboard');
   const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [deviceFocus, setDeviceFocus] = useState(null);
   const [approvingId, setApprovingId] = useState('');
   const [ackingId, setAckingId] = useState('');
 
@@ -429,9 +430,22 @@ function Dashboard() {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   function gotoView(next) {
+    if (next !== 'settings') setDeviceFocus(null);
     setView(next);
     setMenuOpen(false);
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* ignore */ }
+  }
+
+  function openSettings() {
+    setDeviceFocus(null);
+    gotoView('settings');
+  }
+
+  function openDeviceSettings(patientId, deviceId = '') {
+    const pid = patientId || selectedPatientId || activePatients[0]?.id || '';
+    if (pid) setSelectedPatientId(pid);
+    setDeviceFocus({ patientId: pid, deviceId: deviceId || '', nonce: Date.now() });
+    gotoView('settings');
   }
 
   return (
@@ -491,7 +505,7 @@ function Dashboard() {
           <NavItem icon={Clock3} label="กิจวัตรประจำวัน" active={view === 'routines'} onClick={() => gotoView('routines')} />
           <NavItem icon={Moon} label="แสงและเสียง" active={view === 'ambience'} onClick={() => gotoView('ambience')} />
           <NavItem icon={Sun} label="ช่วงเย็น–ค่ำ" active={view === 'sundown'} onClick={() => gotoView('sundown')} />
-          <NavItem icon={Settings} label="โปรไฟล์และการตั้งค่า" active={view === 'settings'} onClick={() => gotoView('settings')} />
+          <NavItem icon={Settings} label="โปรไฟล์และการตั้งค่า" active={view === 'settings'} onClick={openSettings} />
         </nav>
 
         <div className="mt-auto pt-4">
@@ -626,6 +640,7 @@ function Dashboard() {
                 window.history.replaceState(null, '', window.location.pathname);
               }}
               onDismissPendingInvite={(id) => setDismissedInvites((list) => [...list, id])}
+              onOpenDeviceSettings={openDeviceSettings}
             />
           ) : view === 'patients' ? (
             <PatientsView
@@ -738,12 +753,16 @@ function Dashboard() {
               savingProfile={savingProfile}
               onSavePrefs={savePrefs}
               onSaveProfile={saveCaregiverProfile}
-              onBack={() => gotoView('dashboard')}
+              onBack={() => {
+                setDeviceFocus(null);
+                gotoView('dashboard');
+              }}
               onNavigate={gotoView}
               onSignOut={() => signOut()}
               authedRequest={authedRequest}
               onReload={() => loadDashboard(true)}
               initialPatientId={selectedPatientId}
+              focusDevice={deviceFocus}
               largeText={largeText}
               onToggleLargeText={() => setLargeText((v) => !v)}
               dark={dark}
@@ -860,7 +879,7 @@ function Dashboard() {
               </div>
 
               <div className="border-t border-[var(--rule)] pt-3">
-                <NavItem icon={Settings} label="โปรไฟล์และการตั้งค่า" active={view === 'settings'} onClick={() => gotoView('settings')} />
+                <NavItem icon={Settings} label="โปรไฟล์และการตั้งค่า" active={view === 'settings'} onClick={openSettings} />
               </div>
             </div>
           </div>

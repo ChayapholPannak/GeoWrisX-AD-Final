@@ -877,3 +877,31 @@ html.text-large .gx-shell h2 { font-size: 1.35rem; }
   background: var(--info-bg);
   color: var(--text);
 }
+
+/* ============================================================================
+   DASHBOARD DEVICE STATUS + PER-DEVICE SETTINGS — 2026-12-19
+   ============================================================================ */
+.gx-device-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg-surface);
+  padding: 16px;
+}
+.gx-device-card.is-online {
+  border-color: var(--accent-soft);
+}
+.device-mgr-row.is-focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: var(--bg-surface);
+}
+.device-settings-panel {
+  margin-top: 12px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}

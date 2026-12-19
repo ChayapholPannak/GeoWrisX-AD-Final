@@ -28,6 +28,7 @@ export default function SettingsView({
   onToggleLargeText,
   dark,
   onToggleDark,
+  focusDevice = null,
 }) {
   const { getToken } = useAuth();
   const [draft, setDraft] = useState(prefs);
@@ -373,6 +374,7 @@ export default function SettingsView({
         authedRequest={authedRequest}
         onChanged={onReload}
         initialPatientId={initialPatientId || ''}
+        focusDevice={focusDevice}
       />
     </div>
   );
