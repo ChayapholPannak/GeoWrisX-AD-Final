@@ -371,7 +371,7 @@ function Dashboard() {
       const result = await authedRequest('approve-pillbox', { method: 'POST', body: { request_id: requestId } });
       setNotice({
         kind: 'success',
-        text: `${result.message} (คำสั่งมีอายุสั้นและต้องเชื่อมต่อ Device Gateway ของกล่องยา)`,
+        text: `${result.message} กล่องยาจะได้รับคำสั่งเมื่อเชื่อมต่อและดึงคิวคำสั่งครั้งถัดไป`,
       });
       await loadDashboard(true);
     } catch (e) {
@@ -741,6 +741,9 @@ function Dashboard() {
               onBack={() => gotoView('dashboard')}
               onNavigate={gotoView}
               onSignOut={() => signOut()}
+              authedRequest={authedRequest}
+              onReload={() => loadDashboard(true)}
+              initialPatientId={selectedPatientId}
               largeText={largeText}
               onToggleLargeText={() => setLargeText((v) => !v)}
               dark={dark}

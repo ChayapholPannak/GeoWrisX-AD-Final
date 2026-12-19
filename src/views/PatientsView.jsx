@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Archive, Battery, Clock3, Copy, Download, FileText, HeartPulse, Paperclip,
+  Archive, Battery, Clock3, Copy, Download, FileText, HeartPulse, KeyRound, Paperclip,
   Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, UserPlus, Users, Watch,
 } from 'lucide-react';
 import {
@@ -366,7 +366,7 @@ export default function PatientsView({
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {visiblePatients.map((patient) => {
-            const patientDevices = devices.filter((d) => d.patient_id === patient.id);
+            const patientDevices = devices.filter((d) => d.patient_id === patient.id && !d.is_archived);
             const patientFiles = filesByPatient.get(patient.id) || [];
             const owner = isOwnerOf(patient);
 
@@ -431,6 +431,11 @@ export default function PatientsView({
                               <Clock3 size={12} aria-hidden="true" />
                               {device.last_seen_at ? formatShortDate(device.last_seen_at) : 'ยังไม่เคยส่งข้อมูล'}
                             </div>
+                            {!device.device_key && (
+                              <div className="mt-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--warning)]">
+                                ยังไม่มีรหัสเชื่อมต่อ — สร้างได้ที่หน้าตั้งค่า › อุปกรณ์และรหัสเชื่อมต่อ
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -450,6 +455,18 @@ export default function PatientsView({
                   >
                     <Watch size={15} aria-hidden="true" /> ดูแผนที่
                   </Button>
+                  {owner && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        onSelectPatient(patient.id);
+                        onGoto('settings');
+                      }}
+                    >
+                      <KeyRound size={15} aria-hidden="true" /> อุปกรณ์
+                    </Button>
+                  )}
                   {owner && (
                     <Button variant="secondary" size="sm" onClick={() => openCircle(patient)}>
                       <Users size={15} aria-hidden="true" /> ทีมผู้ดูแล

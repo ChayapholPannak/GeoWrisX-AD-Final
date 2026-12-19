@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle, Battery, BellRing, CalendarCheck, CheckCircle2, ChevronRight,
-  ClipboardList, Clock3, LockKeyhole, MapPinned, Moon, Pill, Plus, RefreshCw,
+  ClipboardList, Clock3, KeyRound, LockKeyhole, MapPinned, Moon, Pill, Plus, RefreshCw,
   ShieldCheck, Sun, UserPlus, Users, Watch, X,
 } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, SkeletonBlock, StatusIndicator } from '../components/ui.jsx';
@@ -174,11 +174,12 @@ export default function HomeView({
   const nextAppointment = upcomingAppointments[0] || null;
   const attentionCount = pendingApprovalList.length + unackedAlerts.length;
 
+  const activeDevices = devices.filter((d) => !d.is_archived);
   const focusDevices = focusPatient
-    ? devices.filter((d) => d.patient_id === focusPatient.id)
-    : devices;
+    ? activeDevices.filter((d) => d.patient_id === focusPatient.id)
+    : activeDevices;
   const onlineFocusDevices = focusDevices.filter((d) => d.status === 'online').length;
-  const totalOnlineDevices = devices.filter((d) => d.status === 'online').length;
+  const totalOnlineDevices = activeDevices.filter((d) => d.status === 'online').length;
 
   const bannerState = criticalAlerts.length > 0
     ? 'is-critical'
@@ -207,7 +208,7 @@ export default function HomeView({
             <p className="mt-1.5 text-[15px] leading-6 text-[var(--muted)]">
               {activePatients.length === 0
                 ? 'เริ่มต้นด้วยการเพิ่มข้อมูลผู้ป่วยคนแรก เพื่อเปิดใช้งานแผนที่และกล่องยา'
-                : `${focusPatient ? `กำลังดูข้อมูลของ ${focusPatient.display_name}` : ''} · อุปกรณ์เชื่อมต่ออยู่ ${totalOnlineDevices} จาก ${devices.length} เครื่อง`}
+                : `${focusPatient ? `กำลังดูข้อมูลของ ${focusPatient.display_name}` : ''} · อุปกรณ์เชื่อมต่ออยู่ ${totalOnlineDevices} จาก ${activeDevices.length} เครื่อง`}
             </p>
           </div>
 
@@ -567,9 +568,21 @@ export default function HomeView({
                       </div>
                     </div>
                   </div>
-                  <Button variant="tonal" size="sm" onClick={() => onGoto('patients')}>
-                    ดูโปรไฟล์
-                  </Button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        onSelectPatient(focusPatient.id);
+                        onGoto('settings');
+                      }}
+                    >
+                      <KeyRound size={15} aria-hidden="true" /> อุปกรณ์
+                    </Button>
+                    <Button variant="tonal" size="sm" onClick={() => onGoto('patients')}>
+                      ดูโปรไฟล์
+                    </Button>
+                  </div>
                 </div>
 
                 {focusDevices.length === 0 ? (
@@ -600,6 +613,11 @@ export default function HomeView({
                             {device.last_seen_at ? formatShortDate(device.last_seen_at) : 'ยังไม่เคยเชื่อมต่อ'}
                           </span>
                         </div>
+                        {!device.device_key && (
+                          <div className="mt-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--warning)]">
+                            ยังไม่มีรหัสเชื่อมต่อ — สร้างได้ที่หน้าตั้งค่า › อุปกรณ์และรหัสเชื่อมต่อ
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

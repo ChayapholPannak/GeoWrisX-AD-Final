@@ -800,3 +800,80 @@ html.text-large .gx-shell h2 { font-size: 1.35rem; }
   button:not(:disabled):active { transform: none !important; }
   .gx-toast-bar { display: none; }
 }
+
+
+/* ============================================================================
+   DEVICE REGISTRY — 2026-12-19 (หน้าตั้งค่า > อุปกรณ์และรหัสเชื่อมต่อ)
+   ============================================================================ */
+.device-mgr-row {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-subtle);
+  padding: 12px 14px;
+}
+.device-mgr-row.is-muted {
+  background: var(--bg-canvas);
+  opacity: 0.86;
+}
+.code-pill {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .link-btn:hover { text-decoration: underline; }
+}
+.btn-warn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms var(--ease-out);
+}
+.btn-warn:disabled { opacity: 0.6; cursor: not-allowed; }
+.device-confirm {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.cred-box {
+  padding: 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--accent);
+  background: var(--info-bg);
+  color: var(--text);
+}

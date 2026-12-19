@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@clerk/react';
 import {
   BellRing, Clock3, Download, LogOut, MapPinned, Moon, Pill,
-  Save, ShieldCheck, Sun, UserRound, Users, Watch,
+  Save, ShieldCheck, Sun, UserRound, Users,
 } from 'lucide-react';
 import { Button, Card, Field, Switch, ViewHeader, inputClass } from '../components/ui.jsx';
+import DeviceManager from '../components/DeviceManager.jsx';
 
 export default function SettingsView({
   profile,
@@ -20,6 +21,9 @@ export default function SettingsView({
   onBack,
   onNavigate,
   onSignOut,
+  authedRequest,
+  onReload,
+  initialPatientId = '',
   largeText,
   onToggleLargeText,
   dark,
@@ -219,13 +223,13 @@ export default function SettingsView({
             </div>
           </Card>
 
-          <Card aria-labelledby="set-people">
+          <Card aria-labelledby="set-team">
             <div className="flex items-center justify-between gap-2">
-              <h2 id="set-people" className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
-                <Watch size={19} className="text-[var(--accent)]" aria-hidden="true" /> ผู้ป่วยและอุปกรณ์
+              <h2 id="set-team" className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
+                <Users size={19} className="text-[var(--accent)]" aria-hidden="true" /> ผู้ป่วยและทีมผู้ดูแล
               </h2>
               <span className="text-sm text-[var(--muted)]">
-                {activePatients.length} คน · {activeDevices.length} เครื่อง
+                {activePatients.length} คน · {inviteCount > 0 ? `คำเชิญรอ ${inviteCount} รายการ` : `${activeDevices.length} เครื่อง`}
               </span>
             </div>
             {activePatients.length === 0 ? (
@@ -239,7 +243,7 @@ export default function SettingsView({
                   >
                     <span className="font-semibold text-[var(--text)]">{p.display_name}</span>
                     <span className="text-right text-xs text-[var(--muted)]">
-                      {devices.filter((d) => d.patient_id === p.id && !d.is_archived).map((d) => d.device_name).join(', ') || 'ยังไม่มีอุปกรณ์'}
+                      {devices.filter((d) => d.patient_id === p.id && !d.is_archived).length} อุปกรณ์
                     </span>
                   </li>
                 ))}
@@ -362,6 +366,14 @@ export default function SettingsView({
           </Card>
         </div>
       </div>
+
+      <DeviceManager
+        patients={patients}
+        devices={devices}
+        authedRequest={authedRequest}
+        onChanged={onReload}
+        initialPatientId={initialPatientId || ''}
+      />
     </div>
   );
 }

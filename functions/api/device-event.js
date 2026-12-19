@@ -1,5 +1,6 @@
 import { getClerkUser, secretsMatch } from './_lib/auth.js';
 import { query, queryOne } from './_lib/db.js';
+import { authenticateDevice } from './_lib/device-auth.js';
 import { buildAlertEmail, buildPillboxRequestEmail, sendEmail } from './_lib/email.js';
 import { HttpError, json, readJson, requireUuid, route } from './_lib/http.js';
 import { enforceRateLimit } from './_lib/ratelimit.js';
@@ -169,17 +170,24 @@ export const onRequestPost = route(async ({ request, env, waitUntil }) => {
 
   const clientIp = request.headers.get('Cf-Connecting-Ip') || 'unknown';
 
-  const expectedSecret = env.DEVICE_INGEST_SECRET;
-  const suppliedSecret = request.headers.get('x-device-ingest-secret');
-  if (!(await secretsMatch(suppliedSecret, expectedSecret))) {
-    // Brute-force guard: a handful of bad attempts per IP per 15 minutes.
-    await enforceRateLimit(env, {
-      key: `auth-fail:${clientIp}`,
-      limit: 20,
-      windowSeconds: 15 * 60,
-      message: 'อัตราการลองเชื่อมต่อสูงผิดปกติ ถูกชะลอชั่วคราว',
-    });
-    throw new HttpError(401, 'อุปกรณ์ไม่ได้รับอนุญาต');
+  // Accept either per-device credentials (preferred, x-device-key +
+  // x-device-secret) or the legacy shared DEVICE_INGEST_SECRET + body.device_id.
+  let authedDevice = null;
+  if (request.headers.get('x-device-key')) {
+    authedDevice = await authenticateDevice(request, env);
+  } else {
+    const expectedSecret = env.DEVICE_INGEST_SECRET;
+    const suppliedSecret = request.headers.get('x-device-ingest-secret');
+    if (!(await secretsMatch(suppliedSecret, expectedSecret))) {
+      // Brute-force guard: a handful of bad attempts per IP per 15 minutes.
+      await enforceRateLimit(env, {
+        key: `auth-fail:${clientIp}`,
+        limit: 20,
+        windowSeconds: 15 * 60,
+        message: 'อัตราการลองเชื่อมต่อสูงผิดปกติ ถูกชะลอชั่วคราว',
+      });
+      throw new HttpError(401, 'อุปกรณ์ไม่ได้รับอนุญาต');
+    }
   }
 
   // Firmware sanity cap per source IP: far above any real cadence, catches runaway loops.
@@ -194,7 +202,12 @@ export const onRequestPost = route(async ({ request, env, waitUntil }) => {
   if (!ALLOWED_EVENTS.has(body.event_type)) {
     throw new HttpError(400, 'ชนิดเหตุการณ์ไม่ถูกต้อง');
   }
-  const deviceId = requireUuid(body.device_id, 'รหัสอุปกรณ์ไม่ถูกต้อง');
+  const deviceId = authedDevice
+    ? authedDevice.id
+    : requireUuid(body.device_id, 'รหัสอุปกรณ์ไม่ถูกต้อง');
+  if (authedDevice && body.device_id && body.device_id !== authedDevice.id) {
+    throw new HttpError(400, 'device_id ไม่ตรงกับรหัสอุปกรณ์ที่ยืนยันตัวตน');
+  }
 
   const device = await queryOne(
     env,

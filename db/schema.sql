@@ -638,3 +638,50 @@ alter table public.alerts add  constraint alerts_alert_type_check
     'GEOFENCE_EXIT', 'TAMPER', 'LOW_BATTERY', 'BLE_DISCONNECTED',
     'PILL_NOT_TAKEN', 'ROUTINE_MISSED', 'SUNDOWNING_FLAG', 'OTHER'
   ));
+
+
+-- =================================================== device registry (2026-12-18)
+-- Per-device credentials so firmware can authenticate without a Clerk session.
+-- Only the SHA-256 hash of the device secret is stored; the plaintext secret is
+-- shown to the caregiver once at creation / rotation.
+alter table public.devices
+  add column if not exists device_key       text,
+  add column if not exists secret_hash      text,
+  add column if not exists firmware_version text,
+  add column if not exists is_archived      boolean not null default false,
+  add column if not exists paired_at        timestamptz,
+  add column if not exists notes            text,
+  add column if not exists updated_at       timestamptz not null default now();
+
+alter table public.devices drop constraint if exists devices_device_key_check;
+alter table public.devices add  constraint devices_device_key_check
+  check (device_key is null or device_key ~ '^GW-[0-9A-F]{4}-[0-9A-F]{4}$');
+
+alter table public.devices drop constraint if exists devices_secret_hash_check;
+alter table public.devices add  constraint devices_secret_hash_check
+  check (secret_hash is null or secret_hash ~ '^[0-9a-f]{64}$');
+
+alter table public.devices drop constraint if exists devices_firmware_version_check;
+alter table public.devices add  constraint devices_firmware_version_check
+  check (firmware_version is null or char_length(firmware_version) <= 40);
+
+alter table public.devices drop constraint if exists devices_notes_check;
+alter table public.devices add  constraint devices_notes_check
+  check (notes is null or char_length(notes) <= 300);
+
+create unique index if not exists devices_device_key_uidx
+  on public.devices (device_key) where device_key is not null;
+
+-- Commands can target one specific device; legacy rows stay null and are
+-- delivered to the first matching device of the patient that polls.
+alter table public.device_commands
+  add column if not exists device_id uuid references public.devices(id) on delete set null;
+alter table public.device_commands add column if not exists acknowledged_at timestamptz;
+alter table public.device_commands add column if not exists result text;
+
+alter table public.device_commands drop constraint if exists device_commands_result_check;
+alter table public.device_commands add  constraint device_commands_result_check
+  check (result is null or char_length(result) <= 300);
+
+create index if not exists device_commands_device_idx
+  on public.device_commands (device_id, status, expires_at);

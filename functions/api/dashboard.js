@@ -44,7 +44,8 @@ export const onRequestGet = route(async ({ request, env }) => {
     query(
       env,
       `select d.id, d.patient_id, d.device_type, d.device_name, d.status,
-              d.battery_percent, d.last_seen_at, d.created_at
+              d.battery_percent, d.last_seen_at, d.created_at,
+              d.device_key, d.firmware_version, d.is_archived
          from public.devices d
          join public.caregiver_links cl on cl.patient_id = d.patient_id and cl.user_id = $1
         order by d.created_at desc
