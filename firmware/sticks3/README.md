@@ -1,4 +1,4 @@
-# GeoWrisX AD — เฟิร์มแวร์ M5Stack StickS3 (v0.1.0)
+# GeoWrisX AD — เฟิร์มแวร์ M5Stack StickS3 (v0.2.0)
 
 เฟิร์มแวร์สายรัดข้อมือสำหรับเชื่อม StickS3 เข้ากับเว็บแอป GeoWrisX AD โดยตรง
 (ไม่ใช้ Clerk บนบอร์ด — ใช้รหัสอุปกรณ์ `device_key` + `device_secret` รายเครื่อง)
@@ -7,7 +7,9 @@
 
 | งาน | ปลายทาง | ความถี่ |
 |---|---|---|
-| ดึงค่าตั้งค่าผู้ป่วย + แจ้งเวอร์ชันเฟิร์มแวร์ | `GET /api/device-config?fw=0.1.0` | ตอนเชื่อมต่อครั้งแรก และทุก 10 นาที |
+| ดึงค่าตั้งค่าผู้ป่วย + แจ้งเวอร์ชันเฟิร์มแวร์ | `GET /api/device-config?fw=0.2.0` | ตอนเชื่อมต่อครั้งแรก และทุก 10 นาที |
+| ตั้งค่าผ่าน SoftAP `GeoWrisX-Setup` (192.168.4.1) | หน้าเว็บในเครื่อง (ไม่ต้องใช้เน็ต) | กด KEY2 ค้าง 3 วิ หรือยังไม่มีค่าใน NVS |
+| ตั้งค่าผ่าน USB (Web Serial) | `GEO_CONFIG {ssid,pass,key,secret}` ทาง Serial 115200 | ทุกครั้งที่เสียบ USB |
 | รายงานสถานะเครื่อง (ออนไลน์ + แบตเตอรี่) | `POST /api/device-event` (`DEVICE_STATUS`) | ทุก 60 วินาที |
 | ดึงคิวคำสั่ง | `GET /api/device-commands` | ทุก 20 วินาที |
 | ส่งพิกัด GPS (จาก GY-NEO-6M) | `POST /api/device-event` (`GPS_BATCH`) | เก็บจุดทุก 15 วินาที, ส่งทุก 30 วินาที หรือเมื่อครบ 30 จุด |
@@ -41,18 +43,17 @@
 - GY-NEO-6M กินไฟตอนจับสัญญาณได้ถึงหลักสิบ mA — พอร์ต Grove จ่ายได้ ~0.38A แต่แนะนำให้ต่อ USB-C ช่วงทดสอบ/debug
 - ถ้าใช้สายจัมเปอร์ jumper ที่มีขั้ว Grove หัวแยก 4 สาย ให้เช็กสีสายกับตารางก่อนทุกครั้ง
 
-## 3. ใส่ค่า Wi-Fi และรหัสอุปกรณ์
+## 3. เชื่อมต่อง่าย (v0.2.0 — ไม่ต้องแก้โค้ด)
 
-เปิดไฟล์ `firmware/sticks3/include/secrets.h` แล้วแก้ 4 ค่า (ไฟล์นี้ถูก ignore ไม่ขึ้น git)
+ทำได้ 2 ทางจากเว็บแอป **ตั้งค่า › อุปกรณ์และรหัสเชื่อมต่อ › เชื่อมต่อง่าย**
 
-```c
-#define WIFI_SSID "ชื่อ Wi-Fi บ้าน/มือถือ hotspot (2.4 GHz เท่านั้น)"
-#define WIFI_PASS "รหัส Wi-Fi"
-#define DEVICE_KEY "GW-XXXX-XXXX"
-#define DEVICE_SECRET "gxs_..."
-```
+1. **SoftAP (มือถือ/คอมอะไรก็ได้)**: เพิ่มอุปกรณ์ประเภทสายรัด → คัดลอก **โค้ดเชื่อมต่อ** (`GW-XXXX-XXXX:gxs_...`) → กด KEY2 ค้าง 3 วิ (หรือเปิดเครื่องครั้งแรกที่ยังไม่มีค่า) → ต่อ Wi-Fi `GeoWrisX-Setup` → เปิด `192.168.4.1` → ใส่ Wi-Fi บ้าน + วางโค้ด → บันทึก (เก็บลง NVS และรีสตาร์ทเอง)
+2. **USB (Chrome/Edge)**: เสียบ USB-C → กรอก Wi-Fi + วางโค้ดในหน้าเว็บ → กด “ตั้งค่าผ่าน USB” → เว็บส่ง `GEO_CONFIG {...}` ทาง Serial → เครื่องตอบ `GEO_CONFIG_OK` แล้วรีสตาร์ท
 
-ถ้าไม่มีไฟล์ `secrets.h` ให้คัดลอกจาก `secrets.example.h` แล้วแก้ค่า
+ค่าเชื่อมต่อถูกเก็บใน NVS (`Preferences` namespace `geowrisx`) — ไม่ต้อง build ใหม่เมื่อเปลี่ยน Wi-Fi/รหัส
+ถ้า NVS ว่างจะ fallback ไปใช้ `include/secrets.h` (ถ้ามี) — ไฟล์นี้ถูก ignore ไม่ขึ้น git
+
+> รีเซ็ตค่าเดิม: ส่ง `GEO_PORTAL` ทาง Serial หรือกด KEY2 ค้าง 3 วิ แล้วบันทึกค่าใหม่
 
 ## 4. อัปโหลดเข้าเครื่อง
 
@@ -72,13 +73,13 @@ python -m platformio run -t upload
 ## ผลที่ควรเห็น
 
 - หน้าจอ StickS3: `GeoWrisX`, `WiFi OK`, `SRV OK`, `BAT xx%`, `GPS no fix`/`GPS FIX nsat`, `SYNC hh:mm:ss +7`, `KEY ...XXXX`
-- ในเว็บแอป **ตั้งค่า › อุปกรณ์และรหัสเชื่อมต่อ**: อุปกรณ์ขึ้นสถานะออนไลน์ แบตเตอรี่ และ `เฟิร์มแวร์ 0.1.0`
+- ในเว็บแอป **ตั้งค่า › อุปกรณ์และรหัสเชื่อมต่อ**: อุปกรณ์ขึ้นสถานะออนไลน์ แบตเตอรี่ และ `เฟิร์มแวร์ 0.2.0`
 - หน้าแรก/หน้าผู้ป่วย: `เชื่อมล่าสุด` อัปเดตทุกนาที
 - ถ้าต่อ GPS และออกไปกลางแจ้งรอ fix 30 วินาที–3 นาที: จุดพิกัดจะขึ้นในหน้าแผนที่/เส้นทาง
 - Serial log ตัวอย่าง
 
 ```
-[ boot ] GeoWrisX StickS3 fw 0.1.0 · 1a2b3c4d · base=https://geowrisx-ad-final.pages.dev
+[ boot ] GeoWrisX StickS3 fw 0.2.0 · 1a2b3c4d · base=https://geowrisx-ad-final.pages.dev
 [cfg] OK version=xxxx patient=...
 [hb] online · bat=82% chg=0
 [gps] +1 (1 buffered) lat=14.07... lng=100.60... sats=7

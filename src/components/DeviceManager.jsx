@@ -4,6 +4,7 @@ import {
   Trash2, Watch,
 } from 'lucide-react';
 import { Badge, Button, Card, Field, Segmented, inputClass } from './ui.jsx';
+import EasyConnect from './EasyConnect.jsx';
 
 const TYPE_META = {
   pillbox: { label: 'กล่องยา', icon: Pill },
@@ -487,6 +488,8 @@ export default function DeviceManager({
           </Button>
         </div>
       )}
+
+      <EasyConnect credentials={credentials} />
 
       {activePatients.length === 0 ? (
         <p className="mt-4 text-sm text-[var(--muted)]">ยังไม่มีผู้ป่วย — เพิ่มผู้ป่วยที่เมนู “ผู้ป่วยและทีม” ก่อน</p>

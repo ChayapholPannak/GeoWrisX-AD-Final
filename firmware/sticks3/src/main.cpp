@@ -1,11 +1,16 @@
-// GeoWrisX AD — M5Stack StickS3 wristband firmware v0.1.0
+// GeoWrisX AD — M5Stack StickS3 wristband firmware v0.2.0
 //
 // What it does:
-//   1. Joins Wi-Fi, syncs UTC time via NTP.
-//   2. Registers presence: GET /api/device-config?fw=0.1.0
-//   3. Sends heartbeat every 60 s: POST /api/device-event (DEVICE_STATUS)
-//   4. Polls command queue every 20 s: GET /api/device-commands
-//   5. Reads GY-NEO-6M GPS on Grove PORT.A (G9/G10) and uploads GPS_BATCH
+//   1. Loads Wi-Fi + device credentials from NVS, or falls back to secrets.h.
+//   2. Easy setup without editing code:
+//      - SoftAP portal: SSID "GeoWrisX-Setup" -> http://192.168.4.1
+//        (open with any phone/laptop; hold KEY2 3 s to re-open later)
+//      - USB serial: "GEO_CONFIG {ssid,pass,key,secret}" (web app Web Serial)
+//   3. Joins Wi-Fi, syncs UTC time via NTP.
+//   4. Registers presence: GET /api/device-config?fw=0.2.0
+//   5. Sends heartbeat every 60 s: POST /api/device-event (DEVICE_STATUS)
+//   6. Polls command queue every 20 s: GET /api/device-commands
+//   7. Reads GY-NEO-6M GPS on Grove PORT.A (G9/G10) and uploads GPS_BATCH
 //      points in batches (store-and-forward in RAM, 50 points max).
 //
 // Auth headers on every request:
@@ -17,16 +22,33 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <Preferences.h>
 #include <ArduinoJson.h>
 #include <M5Unified.h>
 #include <TinyGPSPlus.h>
 #include <time.h>
 #include <sys/time.h>
 
+#if __has_include("secrets.h")
 #include "secrets.h"
+#endif
+#ifndef WIFI_SSID
+#define WIFI_SSID ""
+#endif
+#ifndef WIFI_PASS
+#define WIFI_PASS ""
+#endif
+#ifndef DEVICE_KEY
+#define DEVICE_KEY ""
+#endif
+#ifndef DEVICE_SECRET
+#define DEVICE_SECRET ""
+#endif
 
 #ifndef FW_VERSION
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 #endif
 #ifndef GEO_BASE_URL
 #define GEO_BASE_URL "https://geowrisx-ad-final.pages.dev"
@@ -39,6 +61,16 @@ static const int PIN_GPS_TX = 9;
 
 HardwareSerial GpsSerial(1);
 TinyGPSPlus gps;
+
+// Runtime credentials: NVS (portal / USB) overrides secrets.h defaults.
+struct DeviceConfig {
+  String ssid;
+  String pass;
+  String key;
+  String secret;
+};
+DeviceConfig config;
+Preferences prefs;
 
 static const uint32_t HEARTBEAT_MS = 60UL * 1000;
 static const uint32_t CONFIG_MS = 10UL * 60 * 1000;
@@ -69,6 +101,253 @@ struct ApiResult {
   int status = -1;
   String body;
 };
+
+// ------------------------------------------------------- runtime configuration
+
+bool validKey(const String& k) {
+  return k.length() == 12 && k.startsWith("GW-") && k.charAt(7) == '-';
+}
+
+bool validSecret(const String& s) {
+  return s.startsWith("gxs_") && s.length() >= 20 && s != "gxs_replace_me";
+}
+
+bool configValid() {
+  return config.ssid.length() > 0 && validKey(config.key) && validSecret(config.secret);
+}
+
+void loadConfig() {
+  prefs.begin("geowrisx", true);
+  config.ssid = prefs.getString("ssid", WIFI_SSID);
+  config.pass = prefs.getString("pass", WIFI_PASS);
+  config.key = prefs.getString("key", DEVICE_KEY);
+  config.secret = prefs.getString("secret", DEVICE_SECRET);
+  prefs.end();
+}
+
+void saveConfig(const String& ssid, const String& pass, const String& key, const String& secret) {
+  prefs.begin("geowrisx", false);
+  prefs.putString("ssid", ssid);
+  prefs.putString("pass", pass);
+  prefs.putString("key", key);
+  prefs.putString("secret", secret);
+  prefs.end();
+  config.ssid = ssid;
+  config.pass = pass;
+  config.key = key;
+  config.secret = secret;
+}
+
+// Setup code copied from the web app: "GW-XXXX-XXXX:gxs_..."
+bool parseSetupCode(String code, String& key, String& secret) {
+  code.trim();
+  int idx = code.indexOf(':');
+  if (idx < 0) {
+    int nl = code.indexOf('\n');
+    if (nl > 0) {
+      key = code.substring(0, nl);
+      secret = code.substring(nl + 1);
+    } else {
+      return false;
+    }
+  } else {
+    key = code.substring(0, idx);
+    secret = code.substring(idx + 1);
+  }
+  key.trim();
+  key.toUpperCase();
+  secret.trim();
+  return validKey(key) && validSecret(secret);
+}
+
+// ------------------------------------------------------ SoftAP setup portal
+
+static WebServer portalServer(80);
+static DNSServer portalDns;
+
+static const char PORTAL_HTML[] PROGMEM = R"HTML(<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ตั้งค่า GeoWrisX StickS3</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#0f172a;color:#e2e8f0;padding:18px}
+.wrap{max-width:440px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px;color:#34d399}
+p{font-size:15px;line-height:1.55;color:#cbd5e1;margin:6px 0}
+.card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:16px;margin-top:14px}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 5px;color:#e2e8f0}
+input,textarea{width:100%;box-sizing:border-box;font-size:16px;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#f8fafc}
+textarea{min-height:76px;font-family:ui-monospace,Consolas,monospace;font-size:14px;word-break:break-all}
+button{width:100%;margin-top:16px;min-height:48px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#10b981;color:#052e16}
+ol{padding-left:20px;font-size:14px;line-height:1.7;color:#cbd5e1;margin:10px 0 0}
+code{background:#0f172a;padding:1px 5px;border-radius:5px;color:#67e8f9;font-size:13px}
+.hint{font-size:13px;color:#94a3b8;margin-top:5px}
+</style></head><body><div class="wrap">
+<h1>GeoWrisX StickS3</h1>
+<p>ตั้งค่าอุปกรณ์ผ่าน Wi-Fi หน้านี้ — ไม่ต้องแก้โค้ดหรือใช้คอม</p>
+<form method="POST" action="/save" class="card">
+<label>ชื่อ Wi-Fi บ้าน (2.4 GHz)</label>
+<input name="ssid" required maxlength="32" autocapitalize="off" autocorrect="off" placeholder="เช่น true_home2G_xxxx">
+<label>รหัสผ่าน Wi-Fi</label>
+<input name="pass" type="password" maxlength="64" placeholder="รหัสผ่าน Wi-Fi">
+<label>โค้ดเชื่อมต่อจากเว็บ GeoWrisX</label>
+<textarea name="code" required placeholder="GW-XXXX-XXXX:gxs_..." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+<div class="hint">คัดลอกจากเว็บ: ตั้งค่า › อุปกรณ์และรหัสเชื่อมต่อ › เชื่อมต่อง่าย › คัดลอกโค้ดเชื่อมต่อ</div>
+<button type="submit">บันทึกและเชื่อมต่อ</button>
+</form>
+<div class="card"><b>วิธีใช้</b>
+<ol><li>มือถือ/โน้ตบุ๊คต่อ Wi-Fi ชื่อ <code>GeoWrisX-Setup</code></li>
+<li>เปิด <code>192.168.4.1</code> (บางเครื่องเด้งหน้านี้เอง)</li>
+<li>กรอก Wi-Fi บ้าน + วางโค้ดเชื่อมต่อ แล้วกดบันทึก</li>
+<li>อุปกรณ์จะรีสตาร์ทและขึ้นออนไลน์บนเว็บ GeoWrisX</li></ol>
+</div></div></body></html>)HTML";
+
+static const char PORTAL_MSG_STYLE[] PROGMEM = R"HTML(<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GeoWrisX StickS3</title><style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px;line-height:1.6}h1{font-size:20px;color:%COLOR%}a{color:#34d399}</style></head><body><h1>%TITLE%</h1><p>%BODY%</p><p><a href="/">กลับไปกรอกใหม่</a></p></body></html>)HTML";
+
+void sendPortalMessage(const String& title, const String& body, const char* color) {
+  String page = FPSTR(PORTAL_MSG_STYLE);
+  page.replace("%TITLE%", title);
+  page.replace("%BODY%", body);
+  page.replace("%COLOR%", color);
+  portalServer.send(200, "text/html; charset=utf-8", page);
+}
+
+void handlePortalRoot() {
+  portalServer.send_P(200, "text/html; charset=utf-8", PORTAL_HTML);
+}
+
+void handlePortalSave() {
+  String ssid = portalServer.arg("ssid");
+  String pass = portalServer.arg("pass");
+  String code = portalServer.arg("code");
+  String key, secret;
+  ssid.trim();
+  if (ssid.length() == 0) {
+    sendPortalMessage("ข้อมูลไม่ครบ", "กรุณากรอกชื่อ Wi-Fi บ้าน", "#f87171");
+    return;
+  }
+  if (!parseSetupCode(code, key, secret)) {
+    sendPortalMessage("โค้ดเชื่อมต่อไม่ถูกต้อง", "โค้ดต้องเป็นรูปแบบ GW-XXXX-XXXX:gxs_... คัดลอกทั้งชุดจากหน้าเว็บ GeoWrisX อีกครั้ง", "#f87171");
+    return;
+  }
+  saveConfig(ssid, pass, key, secret);
+  Serial.println("[portal] config saved, restarting");
+  sendPortalMessage("บันทึกแล้ว", "อุปกรณ์กำลังเชื่อมต่อ Wi-Fi และรีสตาร์ท ตรวจสอบสถานะออนไลน์ได้ในเว็บ GeoWrisX", "#34d399");
+  delay(1200);
+  ESP.restart();
+}
+
+void pollSerial();
+
+void startPortal() {
+  Serial.println("[portal] SoftAP=GeoWrisX-Setup url=http://192.168.4.1");
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP("GeoWrisX-Setup");
+  portalDns.start(53, "*", WiFi.softAPIP());
+  portalServer.on("/", HTTP_GET, handlePortalRoot);
+  portalServer.on("/save", HTTP_POST, handlePortalSave);
+  portalServer.onNotFound([]() {
+    portalServer.sendHeader("Location", "http://192.168.4.1/", true);
+    portalServer.send(302, "text/plain", "");
+  });
+  portalServer.begin();
+
+  M5.Display.fillScreen(TFT_BLACK);
+  M5.Display.setTextWrap(false);
+  M5.Display.setTextColor(TFT_GREEN, TFT_BLACK);
+  M5.Display.setTextSize(2);
+  M5.Display.setCursor(4, 8);
+  M5.Display.print("SETUP");
+  M5.Display.setTextSize(1);
+  M5.Display.setTextColor(TFT_CYAN, TFT_BLACK);
+  int y = 40;
+  auto l = [&](const String& t, uint16_t c) {
+    M5.Display.setTextColor(c, TFT_BLACK);
+    M5.Display.setCursor(4, y);
+    M5.Display.print(t);
+    y += 14;
+  };
+  l("AP: GeoWrisX-Setup", TFT_WHITE);
+  l("URL: 192.168.4.1", TFT_WHITE);
+  l("WiFi + setup code", TFT_ORANGE);
+  l("from web app", TFT_ORANGE);
+  l("USB: web Serial", TFT_DARKGREY);
+  l("Hold KEY1 5s: reboot", TFT_DARKGREY);
+
+  uint32_t startAt = millis();
+  while (true) {
+    portalDns.processNextRequest();
+    portalServer.handleClient();
+    pollSerial();
+    M5.update();
+    if (M5.BtnA.pressedFor(5000) || millis() - startAt > 10UL * 60 * 1000) {
+      delay(80);
+      ESP.restart();
+    }
+    delay(2);
+  }
+}
+
+// ------------------------------------------------ USB serial provisioning
+// Web app (Chrome/Edge Web Serial) writes one JSON line at 115200:
+//   GEO_CONFIG {"ssid":"..","pass":"..","key":"GW-XXXX-XXXX","secret":"gxs_.."}
+// Replies: GEO_CONFIG_OK | GEO_CONFIG_ERR <reason>. Also GEO_INFO, GEO_PORTAL.
+
+String serialLine = "";
+
+void handleSerialLine(String line) {
+  line.trim();
+  if (!line.startsWith("GEO_")) return;
+  if (line.startsWith("GEO_INFO")) {
+    Serial.printf("GEO_INFO {\"fw\":\"%s\",\"configured\":%s,\"key\":\"%s\"}\n",
+                  FW_VERSION, configValid() ? "true" : "false",
+                  configValid() ? config.key.c_str() : "");
+    return;
+  }
+  if (line.startsWith("GEO_PORTAL")) {
+    Serial.println("GEO_PORTAL_OK");
+    delay(120);
+    startPortal();
+    return;
+  }
+  if (line.startsWith("GEO_CONFIG")) {
+    String json = line.substring(10);
+    json.trim();
+    JsonDocument doc;
+    if (deserializeJson(doc, json)) {
+      Serial.println("GEO_CONFIG_ERR bad_json");
+      return;
+    }
+    String ssid = String((const char*)(doc["ssid"] | ""));
+    String pass = String((const char*)(doc["pass"] | ""));
+    String key = String((const char*)(doc["key"] | ""));
+    String secret = String((const char*)(doc["secret"] | ""));
+    ssid.trim();
+    key.trim();
+    key.toUpperCase();
+    secret.trim();
+    if (ssid.length() == 0) { Serial.println("GEO_CONFIG_ERR missing_ssid"); return; }
+    if (!validKey(key)) { Serial.println("GEO_CONFIG_ERR bad_key"); return; }
+    if (!validSecret(secret)) { Serial.println("GEO_CONFIG_ERR bad_secret"); return; }
+    saveConfig(ssid, pass, key, secret);
+    Serial.println("GEO_CONFIG_OK");
+    delay(350);
+    ESP.restart();
+  }
+}
+
+void pollSerial() {
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '\n') {
+      String line = serialLine;
+      serialLine = "";
+      handleSerialLine(line);
+    } else if (c != '\r' && serialLine.length() < 1100) {
+      serialLine += c;
+    }
+  }
+}
 
 // ---------------------------------------------------------------- settings UI
 
@@ -118,8 +397,8 @@ ApiResult apiCall(const char* method, const String& path, const String& payload 
   String url = String(GEO_BASE_URL) + path;
   if (!http.begin(client, url)) return result;
 
-  http.addHeader("x-device-key", DEVICE_KEY);
-  http.addHeader("x-device-secret", DEVICE_SECRET);
+  http.addHeader("x-device-key", config.key.c_str());
+  http.addHeader("x-device-secret", config.secret.c_str());
   if (strcmp(method, "POST") == 0) {
     http.addHeader("Content-Type", "application/json");
     result.status = http.POST(payload);
@@ -333,9 +612,9 @@ void drawUi(uint32_t nowMs) {
     line("SYNC --:--:--", TFT_ORANGE);
   }
 
-  String key = String(DEVICE_KEY);
+  String key = config.key;
   line("KEY ..." + key.substring(key.length() > 9 ? key.length() - 9 : 0), TFT_CYAN);
-  line("KEY1 = sync now", TFT_DARKGREY);
+  line("KEY1=sync KEY2=setup", TFT_DARKGREY);
 
   M5.Display.setTextColor(TFT_GREEN, TFT_BLACK);
   M5.Display.setTextSize(1);
@@ -361,13 +640,17 @@ void setup() {
   M5.Display.setCursor(36, 100);
   M5.Display.print("wristband fw " FW_VERSION);
 
+  loadConfig();
+  if (!configValid()) {
+    Serial.println("[setup] no credentials yet — starting SoftAP portal");
+    startPortal();
+    return;
+  }
+
   uint32_t rnd = esp_random();
   snprintf(bootId, sizeof(bootId), "%08lx", (unsigned long)rnd);
   Serial.printf("\n[ boot ] GeoWrisX StickS3 fw %s · %s · base=%s\n",
                 FW_VERSION, bootId, GEO_BASE_URL);
-  if (String(DEVICE_KEY) == "GW-XXXX-XXXX" || String(DEVICE_SECRET) == "gxs_replace_me") {
-    Serial.println("[warn] secrets.h still has placeholder values");
-  }
 
   GpsSerial.setRxBufferSize(4096);
   GpsSerial.begin(9600, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
@@ -375,13 +658,14 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("geowrisx-stick");
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.begin(config.ssid.c_str(), config.pass.c_str());
   lastWifiAttemptAt = millis();
-  Serial.printf("[wifi] connecting to %s\n", WIFI_SSID);
+  Serial.printf("[wifi] connecting to %s\n", config.ssid.c_str());
 }
 
 void loop() {
   M5.update();
+  pollSerial();
   while (GpsSerial.available() > 0) gps.encode(GpsSerial.read());
 
   uint32_t nowMs = millis();
@@ -415,7 +699,16 @@ void loop() {
     lastWifiAttemptAt = nowMs;
     Serial.println("[wifi] retry");
     WiFi.disconnect();
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
+    WiFi.begin(config.ssid.c_str(), config.pass.c_str());
+  }
+
+  if (M5.BtnB.pressedFor(3000)) {
+    while (M5.BtnB.isPressed()) {
+      M5.update();
+      delay(10);
+    }
+    Serial.println("[btn] opening setup portal");
+    startPortal();
   }
 
   if (nowMs - lastGpsSampleAt >= GPS_SAMPLE_MS) {

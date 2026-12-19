@@ -905,3 +905,30 @@ html.text-large .gx-shell h2 { font-size: 1.35rem; }
   border: 1px solid var(--border);
   background: var(--bg-surface);
 }
+.easy-connect {
+  padding: 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--accent);
+  background: var(--info-bg);
+}
+.easy-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+.easy-steps code,
+.easy-connect code.easy-code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-surface);
+  color: var(--text);
+}
+.easy-connect textarea {
+  resize: vertical;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+}
